@@ -1,0 +1,54 @@
+name: Test and build AskProbe IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    name: Tests (Linux)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    container: swift:6.4.4-noble
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install SQLite development files and Node.js
+        run: |
+          apt-get update
+          apt-get install -y libsqlite3-dev nodejs
+
+      - name: Swift and band tests
+        run: scripts/test.sh
+
+  mac:
+    name: Unsigned IPA (macOS)
+    runs-on: macos-26
+    timeout-minutes: 25
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Build unsigned AskProbe IPA
+        run: scripts/package-ask-probe-ipa.sh
+
+      - name: Inspect app
+        run: |
+          app=build/AskProbe/Payload/AskProbe.app
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")" = "dev.bandask.askprobe"
+          file "$app/AskProbe"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AskProbe-IPA
+          path: build/AskProbe.ipa
+          if-no-files-found: error
+          retention-days: 30

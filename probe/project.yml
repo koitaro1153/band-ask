@@ -1,0 +1,49 @@
+name: AskProbe
+options:
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+packages:
+  BandAsk:
+    path: ..
+  TurnBitMotoBand:
+    url: https://github.com/koitaro1153/turnbitmoto-band.git
+    revision: bba826595adad3a392aa0f850bb55b840f6868c1
+targets:
+  AskProbe:
+    type: application
+    platform: iOS
+    sources:
+      - AskProbe
+      - path: ../LICENSE
+        buildPhase: resources
+      - path: ../THIRD_PARTY_NOTICES.md
+        buildPhase: resources
+    dependencies:
+      - package: BandAsk
+        product: AskCore
+      - package: BandAsk
+        product: AskLink
+      - package: TurnBitMotoBand
+        product: TurnBitMotoBand
+    settings:
+      base:
+        SWIFT_VERSION: "5.0"
+        PRODUCT_BUNDLE_IDENTIFIER: dev.bandask.askprobe
+        PRODUCT_NAME: AskProbe
+        INFOPLIST_FILE: Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        TARGETED_DEVICE_FAMILY: "1"
+        CODE_SIGN_STYLE: Automatic
+        DEVELOPMENT_TEAM: ""
+schemes:
+  AskProbe:
+    build:
+      targets:
+        AskProbe: all
+    run:
+      config: Debug
+    archive:
+      config: Release

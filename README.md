@@ -2,16 +2,34 @@
 
 Xiaomi Smart Band 10 で、質問に選択肢で答えるための試験用リポジトリです。iPhone から質問を送り、バンドで選んだ答えを iPhone に返します。
 
-**状態: 計画中です。まだコードはありません。**
+**状態: 試験A（バンドの質問アプリ）と試験B（iPhone の試験アプリ）を作成中です。実機ではまだ確かめていません。**
 
 ## 構成（予定）
 
-- `band/` — バンドの Vela アプリ「質問」。届いた質問と選択肢（2〜4個）を表示して振動し、タップした答えを返します。
-- `probe/` — iPhone の試験アプリ。質問を送り、答えを受け取って記録します。[turnbitmoto-band](https://github.com/koitaro1153/turnbitmoto-band) の BandProbe と TurnBitMotoBand パッケージ（認証と通信）を使います。
+- `band/` — バンドの Vela アプリ「質問」（`dev.bandask.ask`）。届いた質問と選択肢（2〜4個）を表示して振動し、タップした答えを返します。[説明](band/README.md)
+- `Sources/AskCore` — 質問と返事の形（バンド側の `band/src/common/ask.js` と同じ決まり）、見本、送ってから答えまでの記録。
+- `Sources/AskLink` — 認証が済んだバンドとの間で、質問アプリを開き、質問を送り、返事を受け取る（[turnbitmoto-band](https://github.com/koitaro1153/turnbitmoto-band) の Swift パッケージ `TurnBitMotoBand` を使用）。
+- `probe/` — iPhone の試験アプリ AskProbe。鍵の読み込み、接続、質問の送信、答えまでの時間、長さの試験を行います。
 
 答えをメールなどで届ける部分（受け口の URL、認証情報）はこのリポジトリに入れず、非公開の場所で管理します。
 
 試験の進め方は [docs/PLAN.md](docs/PLAN.md) にあります。
+
+## AskProbe を使う
+
+Mac で Xcode と XcodeGen を用意し、`(cd probe && xcodegen generate)` で `probe/AskProbe.xcodeproj` を作って実機で実行します。Bundle ID は `dev.bandask.askprobe` です。署名なし IPA は `scripts/package-ask-probe-ipa.sh` で作れます（GitHub Actions でも作ります）。
+
+1. 「Mi Fitness のフォルダを選ぶ」で「このiPhone内」→「Mi Fitness」を選び、バンドを選んで鍵を保存します。
+2. バンドに「質問」アプリを AstroBox で入れておきます。
+3. 「つなぐ」で、探す → 接続 → 認証 → 質問アプリを開く、まで進みます。初回はアプリの一覧（20/0）から探して開き、署名を記憶します。
+4. 質問を書くか見本を選んで「バンドへ送る」。バンドで答えると「結果」に答えと時間が出ます。
+5. 終わったら「切る」。つないでいる間は Mi Fitness の同期が失敗します。
+
+記録は「ファイル」アプリの AskProbe フォルダに残ります。鍵と質問文は書きません。
+
+## テスト
+
+`scripts/test.sh` で Swift のテスト（Linux・Mac）とバンドのアプリのテストを行います。Linux では Swift 6.4 と SQLite の開発用ファイルが要ります。
 
 ## ライセンス
 
