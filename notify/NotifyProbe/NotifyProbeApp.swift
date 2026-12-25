@@ -21,7 +21,11 @@ struct NotifyProbeApp: App {
     var body: some Scene {
         WindowGroup { NotifyView(store: NotifyStore.shared) }
             .onChange(of: phase) { _, newPhase in
-                if newPhase == .active { NotifyStore.shared.compareWithDelivered(reason: "アプリを開いた") }
+                if newPhase == .active {
+                    NotifyStore.shared.compareWithDelivered(reason: "アプリを開いた")
+                    // 10 分の枠が残っていれば見張りを続ける
+                    NotifyStore.shared.startWatching()
+                }
             }
     }
 }
@@ -35,6 +39,10 @@ private struct NotifyView: View {
                 Section("1. 準備") {
                     Button("通知を許可する") { store.requestPermission() }
                     Text("通知の許可: \(store.authorization)")
+                    Button("位置の許可（見張り用）") { store.requestLocationPermission() }
+                    Text("位置の許可: \(store.locationAuthorization)")
+                    Text("質問を出してから最大 10 分、裏で動き続けて 3 秒ごとに通知を見比べます。位置は使わず、記録も送信もしません。")
+                        .font(.footnote).foregroundStyle(.secondary)
                     Text("Mi Fitness の通知の設定で、このアプリ（回答）をバンドに出す対象に入れてください。")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
@@ -46,6 +54,11 @@ private struct NotifyView: View {
                         .font(.footnote).foregroundStyle(.secondary)
                 }
                 Section("3. 結果") {
+                    HStack {
+                        Text(store.watching ? "見張り中（3 秒ごと）" : "見張りなし")
+                        Spacer()
+                        if store.watching { Button("止める") { store.stopWatching() } }
+                    }
                     if store.questions.isEmpty { Text("まだ出していません").foregroundStyle(.secondary) }
                     ForEach(store.questions, id: \.id) { question in
                         VStack(alignment: .leading, spacing: 2) {

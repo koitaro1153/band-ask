@@ -98,3 +98,36 @@ final class ChoiceQuestionTests: XCTestCase {
         XCTAssertEqual(copy.decide(now: t0 + 9), .answered(index: 0))
     }
 }
+
+final class WatchPlanTests: XCTestCase {
+    private let t0 = Date(timeIntervalSince1970: 1_000_000)
+
+    func testWatchesForTenMinutesAfterTheLatestOpenQuestion() {
+        let first = ChoiceQuestion(id: "q1", text: "質問", choices: ["a", "b"], postedAt: t0)
+        let second = ChoiceQuestion(id: "q2", text: "質問", choices: ["a", "b"], postedAt: t0 + 120)
+        XCTAssertNil(WatchPlan.deadline(for: []))
+        XCTAssertEqual(WatchPlan.deadline(for: [first]), t0 + 600)
+        XCTAssertEqual(WatchPlan.deadline(for: [first, second]), t0 + 720)
+        XCTAssertTrue(WatchPlan.shouldWatch([first], now: t0 + 599))
+        XCTAssertFalse(WatchPlan.shouldWatch([first], now: t0 + 600))
+        XCTAssertTrue(WatchPlan.shouldWatch([first, second], now: t0 + 700))
+    }
+
+    func testStopsOnceEveryQuestionIsDecided() {
+        var question = ChoiceQuestion(id: "q1", text: "質問", choices: ["a", "b"], postedAt: t0)
+        question.compare(deliveredIndices: [1], at: t0 + 30)
+        XCTAssertEqual(question.decide(now: t0 + 30), .answered(index: 0))
+        XCTAssertNil(WatchPlan.deadline(for: [question]))
+        XCTAssertFalse(WatchPlan.shouldWatch([question], now: t0 + 31))
+    }
+
+    func testDoesNotCompareWhilePosting() {
+        let question = ChoiceQuestion(id: "q1", text: "質問", choices: ["a", "b"], postedAt: t0)
+        XCTAssertFalse(WatchPlan.canCompare(question, postingIDs: ["q1"]))
+        XCTAssertTrue(WatchPlan.canCompare(question, postingIDs: ["q2"]))
+        var decided = question
+        decided.compare(deliveredIndices: [], at: t0 + 5)
+        _ = decided.decide(now: t0 + 5)
+        XCTAssertFalse(WatchPlan.canCompare(decided, postingIDs: []))
+    }
+}

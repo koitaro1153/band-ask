@@ -25,17 +25,28 @@ final class NotifyStore: NSObject, ObservableObject, UNUserNotificationCenterDel
     @Published private(set) var questions: [ChoiceQuestion] = []
     @Published private(set) var lines: [String] = []
     @Published private(set) var authorization = "未確認"
+    @Published private(set) var locationAuthorization = "未確認"
+    @Published private(set) var watching = false
 
     private let center = UNUserNotificationCenter.current()
     private let questionsURL: URL
     private let logURL: URL
     private var sequence = 0
+    private let watcher = BackgroundWatcher()
+    private var watchTask: Task<Void, Never>?
+    /// 通知を出している最中の質問（まだ届いていない選択肢を「消えた」と誤って判断しないため）
+    private var postingIDs: Set<String> = []
 
     override init() {
         let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         questionsURL = documents.appendingPathComponent("questions.json")
         logURL = documents.appendingPathComponent("notifyprobe.log")
         super.init()
+        locationAuthorization = watcher.authorizationText
+        watcher.onAuthorizationChange = { [weak self] text in
+            self?.locationAuthorization = text
+            self?.record("位置の許可: \(text)")
+        }
         if let data = try? Data(contentsOf: questionsURL),
            let saved = try? JSONDecoder().decode([ChoiceQuestion].self, from: data) {
             questions = saved
@@ -67,6 +78,11 @@ final class NotifyStore: NSObject, ObservableObject, UNUserNotificationCenterDel
         }
     }
 
+    /// 見張りのための位置の許可。位置は使わない。
+    func requestLocationPermission() {
+        watcher.requestPermission()
+    }
+
     // MARK: 出す
 
     func post(_ sample: Sample) {
@@ -75,6 +91,8 @@ final class NotifyStore: NSObject, ObservableObject, UNUserNotificationCenterDel
         let question = ChoiceQuestion(id: id, text: sample.text, choices: sample.choices, postedAt: Date())
         questions.insert(question, at: 0)
         save()
+        postingIDs.insert(id)
+        startWatching()
         Task {
             for request in ChoiceNotifications.requests(questionID: id, text: sample.text, choices: sample.choices) {
                 let content = UNMutableNotificationContent()
@@ -92,7 +110,44 @@ final class NotifyStore: NSObject, ObservableObject, UNUserNotificationCenterDel
                 try? await Task.sleep(for: .milliseconds(400))
             }
             record("出した \(id)（\(sample.choices.count)択）")
+            // 出した通知が一覧に並ぶまで少し待ってから見比べの対象にする
+            try? await Task.sleep(for: .seconds(1))
+            postingIDs.remove(id)
         }
+    }
+
+    // MARK: 案1: 答えを待つ間だけ裏で動かし、数秒ごとに見比べる
+
+    /// 前面にいる間に呼ぶ（質問を出したとき、アプリを開いたとき）
+    func startWatching() {
+        guard watchTask == nil, WatchPlan.shouldWatch(questions, now: Date()) || !postingIDs.isEmpty else { return }
+        guard watcher.start() else {
+            record("見張りを始められません（位置の許可がありません）。アプリを開いたときに見比べます")
+            return
+        }
+        watching = true
+        let started = Date()
+        record("見張り開始（最大 \(Int(WatchPlan.window / 60)) 分、\(Int(WatchPlan.interval)) 秒ごと）")
+        watchTask = Task {
+            var reason = "時間切れ"
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(WatchPlan.interval))
+                guard !Task.isCancelled else { reason = "止めた"; break }
+                await compare(reason: "自動", quiet: true)
+                if postingIDs.isEmpty, !WatchPlan.shouldWatch(questions, now: Date()) {
+                    reason = questions.contains { $0.decided == nil } ? "時間切れ" : "すべて決まった"
+                    break
+                }
+            }
+            watcher.stop()
+            watching = false
+            watchTask = nil
+            record("見張り終了（\(reason)、\(Self.seconds(Date().timeIntervalSince(started)))）")
+        }
+    }
+
+    func stopWatching() {
+        watchTask?.cancel()
     }
 
     // MARK: 消された知らせ
@@ -166,31 +221,36 @@ final class NotifyStore: NSObject, ObservableObject, UNUserNotificationCenterDel
     // MARK: 予備: 表示中の通知と見比べる
 
     func compareWithDelivered(reason: String) {
-        Task {
-            let delivered = await center.deliveredNotifications()
-            var shown: [String: Set<Int>] = [:]
-            for notification in delivered {
-                if let parsed = ChoiceNotifications.parse(notification.request.identifier) {
-                    shown[parsed.questionID, default: []].insert(parsed.index)
-                }
+        Task { await compare(reason: reason, quiet: false) }
+    }
+
+    /// 表示中の通知と見比べ、消えた選択肢を探す。`quiet` のときは変化がなければ記録しない（自動の見比べ用）。
+    private func compare(reason: String, quiet: Bool) async {
+        let delivered = await center.deliveredNotifications()
+        var shown: [String: Set<Int>] = [:]
+        for notification in delivered {
+            if let parsed = ChoiceNotifications.parse(notification.request.identifier) {
+                shown[parsed.questionID, default: []].insert(parsed.index)
             }
-            let now = Date()
-            var changed = false
-            for position in questions.indices where questions[position].decided == nil {
-                let before = questions[position].dismissals.count
-                questions[position].compare(deliveredIndices: shown[questions[position].id] ?? [], at: now)
-                if questions[position].dismissals.count != before {
-                    changed = true
-                    record("見比べで消えたものを発見 \(questions[position].id)（\(reason)）")
-                    settle(questions[position].id)
-                }
-            }
-            if !changed { record("見比べ: 変化なし（\(reason)）") }
-            save()
         }
+        let now = Date()
+        var changed = false
+        for position in questions.indices where WatchPlan.canCompare(questions[position], postingIDs: postingIDs) {
+            let before = questions[position].dismissals.count
+            questions[position].compare(deliveredIndices: shown[questions[position].id] ?? [], at: now)
+            if questions[position].dismissals.count != before {
+                changed = true
+                let delay = now.timeIntervalSince(questions[position].postedAt)
+                record("見比べで消えたものを発見 \(questions[position].id)（\(reason)、アプリ: \(Self.stateText())、出してから \(Self.seconds(delay))）")
+                settle(questions[position].id)
+            }
+        }
+        if !changed && !quiet { record("見比べ: 変化なし（\(reason)）") }
+        save()
     }
 
     func clearAll() {
+        stopWatching()
         center.removeAllDeliveredNotifications()
         center.removeAllPendingNotificationRequests()
         questions.removeAll()
