@@ -3,7 +3,7 @@
 Xiaomi Smart Band 10 向けの Vela アプリです。パッケージ名は `dev.bandask.ask`、画面は 212×520 の縦向きです。
 
 - iPhone から届いた質問と選択肢（2〜4 個）を表示し、振動します。
-- 選択肢をタップすると確認画面になり、「送る」で答えを iPhone に返します。間違えたときは「戻る」で選び直せます。
+- 選択肢を 1 回タップすると、そのまま答えを iPhone に返します（確認画面はありません）。
 - つながっていないときに送った答えは覚えておき、つながったら送ります。届かなかったときは「もう一度送る」が出ます。
 - 同じ質問がもう一度届いたら、送った答えを送り直します（iPhone が答えを受け取り損ねたときのため）。
 - iPhone なしでも「見本を表示」で 3 つの見本（短い 2 択・4 択・長い文）を確かめられます。見本の答えは送りません。
@@ -50,7 +50,7 @@ cp "$SIGN_DIR/private.pem" "$SIGN_DIR/certificate.pem" "$root/project/sign/debug
 cd "$root/project"
 npm ci
 npm run build
-ls dist/   # dev.bandask.ask.debug.0.1.0.rpk
+ls dist/   # dev.bandask.ask.debug.0.1.1.rpk
 ```
 
 できた RPK を AstroBox でバンドに入れます。
@@ -60,4 +60,4 @@ ls dist/   # dev.bandask.ask.debug.0.1.0.rpk
 - 日本語の表示と折り返し、長い質問のときに画面を上下に動かして選択肢まで届くか
 - 届いたときの振動（`vibrator.vibrate({ mode: 'long' })`）
 - 400 字の質問が 1 通で届くか（iPhone の試験アプリの「長さの試験」）
-- タップの押し間違いが起きにくいか（確認画面の要否）
+- 1 回のタップで送るので、画面を動かすときの押し間違いが起きないか

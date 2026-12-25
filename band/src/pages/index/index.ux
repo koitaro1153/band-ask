@@ -21,16 +21,6 @@
       </div>
     </div>
 
-    <div class="confirm" if="{{view === 'confirm'}}">
-      <text class="lead">この答えを送りますか？</text>
-      <div class="picked">
-        <text class="mark">{{marks[picked]}}</text>
-        <text class="choice-text">{{choices[picked]}}</text>
-      </div>
-      <text class="button send" onclick="send">{{isSample ? '決定（見本）' : '送る'}}</text>
-      <text class="button back" onclick="back">戻る</text>
-    </div>
-
     <div class="done" if="{{view === 'done'}}">
       <text class="lead">{{status}}</text>
       <div class="picked">
@@ -185,23 +175,15 @@ export default {
     this.present(ask.SAMPLES[this.sampleIndex], true)
   },
 
+  // 選択肢をタップしたらそのまま送る（確認画面はない）
   pick(index) {
     if (this.view !== 'question' || !(index >= 0 && index < this.choices.length)) return
     this.picked = index
-    this.view = 'confirm'
-  },
-
-  back() {
-    if (this.view === 'confirm') this.view = 'question'
-  },
-
-  send() {
-    if (this.view !== 'confirm') return
     if (this.isSample) {
       this.finish('見本なので送っていません', false)
       return
     }
-    const message = ask.answer(this.id, this.picked)
+    const message = ask.answer(this.id, index)
     this.remember(message)
     this.pending = message
     this.view = 'done'
@@ -308,7 +290,7 @@ export default {
 .title { font-size: 20px; font-weight: bold; color: #95f5d0; }
 .link { font-size: 14px; color: #8a96a3; }
 .link-on { color: #39ff14; }
-.waiting, .question, .confirm, .done { width: 212px; flex-direction: column; align-items: center; }
+.waiting, .question, .done { width: 212px; flex-direction: column; align-items: center; }
 .waiting { padding-top: 120px; }
 .lead { width: 184px; text-align: center; font-size: 20px; color: #ebf0f5; margin-top: 10px; margin-bottom: 12px; }
 .note { width: 184px; text-align: center; font-size: 15px; color: #8a96a3; margin-bottom: 12px; }

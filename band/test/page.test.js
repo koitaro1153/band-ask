@@ -54,25 +54,22 @@ test('shows a question, vibrates and reports that it was shown', () => {
   same(sent, [{ v: 1, t: 'r', id: 'q-1' }])
 })
 
-test('asks for confirmation before sending the answer', () => {
+test('sends the answer with a single tap', () => {
   const { page, sent, connection } = fixture()
   connection.onmessage({ data: question() })
-  page.pick(1)
-  assert.equal(page.view, 'confirm')
-  page.back()
-  assert.equal(page.view, 'question')
-  assert.equal(sent.length, 1)
   page.pick(2)
-  page.send()
   assert.equal(page.view, 'done')
   assert.equal(page.status, '送りました')
+  assert.equal(page.picked, 2)
   same(sent.at(-1), { v: 1, t: 'a', id: 'q-1', i: 2 })
   assert.equal(page.pending, null)
+  // 送った後のタップでは何も送らない
+  page.pick(0)
+  assert.equal(sent.filter(item => item.t === 'a').length, 1)
 })
 
 test('ignores taps outside the current step', () => {
   const { page, sent, connection } = fixture()
-  page.send()
   page.pick(0)
   assert.equal(page.view, 'wait')
   connection.onmessage({ data: question() })
@@ -86,7 +83,6 @@ test('keeps the answer while disconnected and sends it after reconnecting', () =
   assert.equal(page.connected, false)
   connection.onmessage({ data: question() })
   page.pick(0)
-  page.send()
   assert.equal(page.status, '未接続です。つながったら送ります')
   assert.equal(page.canRetry, true)
   assert.equal(sent.filter(item => item.t === 'a').length, 0)
@@ -99,7 +95,6 @@ test('offers a retry when sending fails', () => {
   const { page, connection } = fixture({ sendFails: true })
   connection.onmessage({ data: question() })
   page.pick(1)
-  page.send()
   assert.equal(page.status, '送れませんでした')
   assert.equal(page.canRetry, true)
   assert.match(page.log, /1006/)
@@ -111,7 +106,6 @@ test('resends the answer when an answered question arrives again', () => {
   const { page, sent, calls, connection } = fixture()
   connection.onmessage({ data: question() })
   page.pick(1)
-  page.send()
   page.toWaiting()
   connection.onmessage({ data: question() })
   assert.equal(page.view, 'wait')
@@ -122,11 +116,10 @@ test('resends the answer when an answered question arrives again', () => {
 test('a repeated unanswered question does not vibrate again', () => {
   const { page, sent, calls, connection } = fixture()
   connection.onmessage({ data: question() })
-  page.pick(0)
   connection.onmessage({ data: question() })
-  assert.equal(page.view, 'confirm')
+  assert.equal(page.view, 'question')
   assert.equal(calls.filter(call => call.startsWith('vibrate')).length, 1)
-  same(sent.at(-1), { v: 1, t: 'r', id: 'q-1' })
+  same(sent, [{ v: 1, t: 'r', id: 'q-1' }, { v: 1, t: 'r', id: 'q-1' }])
 })
 
 test('a new question replaces the current one and a cancel closes it', () => {
@@ -146,7 +139,6 @@ test('samples never send anything', () => {
   page.showSample()
   assert.equal(page.isSample, true)
   page.pick(0)
-  page.send()
   assert.equal(page.status, '見本なので送っていません')
   page.showSample()
   assert.equal(page.sampleIndex, 1)
