@@ -1,0 +1,12 @@
+# 公開しないもの（Apps Script の受け口 URL、認証キー、署名鍵など）
+secrets/
+*.local.json
+*.authkey
+*.p12
+*.mobileprovision
+.env
+node_modules/
+dist/
+build/
+.build/
+*.xcodeproj/
