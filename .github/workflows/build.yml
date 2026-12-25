@@ -47,6 +47,15 @@ jobs:
         run: |
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' build/AskProbe/Payload/AskProbe.app/Info.plist)" = "dev.bandask.askprobe"
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' build/NotifyProbe/Payload/NotifyProbe.app/Info.plist)" = "dev.bandask.notifyprobe"
+          # SideStore はアプリ名を App ID 名に使うので英数字だけにする（日本語名は ja.lproj に置く）
+          for app in build/AskProbe/Payload/AskProbe.app build/NotifyProbe/Payload/NotifyProbe.app; do
+            for key in CFBundleName CFBundleDisplayName; do
+              value=$(/usr/libexec/PlistBuddy -c "Print :$key" "$app/Info.plist")
+              echo "$app $key=$value"
+              echo "$value" | grep -Eq '^[A-Za-z0-9 ._-]+$'
+            done
+          done
+          test -f build/NotifyProbe/Payload/NotifyProbe.app/ja.lproj/InfoPlist.strings
           file build/AskProbe/Payload/AskProbe.app/AskProbe build/NotifyProbe/Payload/NotifyProbe.app/NotifyProbe
 
       - uses: actions/upload-artifact@v4

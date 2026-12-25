@@ -10,7 +10,7 @@ Xiaomi Smart Band 10 で、質問に選択肢で答えるための試験用リ�
 - `Sources/AskCore` — 質問と返事の形（バンド側の `band/src/common/ask.js` と同じ決まり）、見本、送ってから答えまでの記録。
 - `Sources/AskLink` — 認証が済んだバンドとの間で、質問アプリを開き、質問を送り、返事を受け取る（[turnbitmoto-band](https://github.com/koitaro1153/turnbitmoto-band) の Swift パッケージ `TurnBitMotoBand` を使用）。
 - `probe/` — iPhone の試験アプリ AskProbe。鍵の読み込み、接続、質問の送信、答えまでの時間、長さの試験を行います。
-- `Sources/NotifyCore`、`notify/` — 案C の試験アプリ NotifyProbe（表示名「回答」）。バンドとの独自の接続を使わず、選択肢ごとの iPhone の通知をバンドで「消去」して答えます。Mi Fitness の接続は切れません。
+- `Sources/NotifyCore`、`notify/` — 案C の試験アプリ NotifyProbe（日本語の表示名「回答」。SideStore が App ID 名に使う正式名は英数字の NotifyProbe）。バンドとの独自の接続を使わず、選択肢ごとの iPhone の通知をバンドで「消去」して答えます。Mi Fitness の接続は切れません。
 
 答えをメールなどで届ける部分（受け口の URL、認証情報）はこのリポジトリに入れず、非公開の場所で管理します。
 

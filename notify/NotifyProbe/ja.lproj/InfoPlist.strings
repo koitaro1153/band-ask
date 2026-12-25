@@ -1,0 +1,3 @@
+/* iPhone が日本語のときのホーム画面の名前。SideStore は Info.plist の英数字の名前を App ID 名に使う。 */
+"CFBundleDisplayName" = "回答";
+"CFBundleName" = "回答";
