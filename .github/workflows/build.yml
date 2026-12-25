@@ -1,4 +1,4 @@
-name: Test and build AskProbe IPA
+name: Test and build IPAs
 
 on:
   workflow_dispatch:
@@ -27,7 +27,7 @@ jobs:
         run: scripts/test.sh
 
   mac:
-    name: Unsigned IPA (macOS)
+    name: Unsigned IPAs (macOS)
     runs-on: macos-26
     timeout-minutes: 25
 
@@ -38,17 +38,27 @@ jobs:
         run: brew install xcodegen
 
       - name: Build unsigned AskProbe IPA
-        run: scripts/package-ask-probe-ipa.sh
+        run: scripts/package-ipa.sh probe AskProbe
 
-      - name: Inspect app
+      - name: Build unsigned NotifyProbe IPA
+        run: scripts/package-ipa.sh notify NotifyProbe
+
+      - name: Inspect apps
         run: |
-          app=build/AskProbe/Payload/AskProbe.app
-          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")" = "dev.bandask.askprobe"
-          file "$app/AskProbe"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' build/AskProbe/Payload/AskProbe.app/Info.plist)" = "dev.bandask.askprobe"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' build/NotifyProbe/Payload/NotifyProbe.app/Info.plist)" = "dev.bandask.notifyprobe"
+          file build/AskProbe/Payload/AskProbe.app/AskProbe build/NotifyProbe/Payload/NotifyProbe.app/NotifyProbe
 
       - uses: actions/upload-artifact@v4
         with:
           name: AskProbe-IPA
           path: build/AskProbe.ipa
+          if-no-files-found: error
+          retention-days: 30
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NotifyProbe-IPA
+          path: build/NotifyProbe.ipa
           if-no-files-found: error
           retention-days: 30

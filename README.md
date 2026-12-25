@@ -10,6 +10,7 @@ Xiaomi Smart Band 10 で、質問に選択肢で答えるための試験用リ�
 - `Sources/AskCore` — 質問と返事の形（バンド側の `band/src/common/ask.js` と同じ決まり）、見本、送ってから答えまでの記録。
 - `Sources/AskLink` — 認証が済んだバンドとの間で、質問アプリを開き、質問を送り、返事を受け取る（[turnbitmoto-band](https://github.com/koitaro1153/turnbitmoto-band) の Swift パッケージ `TurnBitMotoBand` を使用）。
 - `probe/` — iPhone の試験アプリ AskProbe。鍵の読み込み、接続、質問の送信、答えまでの時間、長さの試験を行います。
+- `Sources/NotifyCore`、`notify/` — 案C の試験アプリ NotifyProbe（表示名「回答」）。バンドとの独自の接続を使わず、選択肢ごとの iPhone の通知をバンドで「消去」して答えます。Mi Fitness の接続は切れません。
 
 答えをメールなどで届ける部分（受け口の URL、認証情報）はこのリポジトリに入れず、非公開の場所で管理します。
 
@@ -26,6 +27,18 @@ Mac で Xcode と XcodeGen を用意し、`(cd probe && xcodegen generate)` で 
 5. 終わったら「切る」。つないでいる間は Mi Fitness の同期が失敗します。
 
 記録は「ファイル」アプリの AskProbe フォルダに残ります。鍵と質問文は書きません。
+
+## NotifyProbe を使う（案C の確認）
+
+`(cd notify && xcodegen generate)` で `notify/NotifyProbe.xcodeproj` を作るか、GitHub Actions の `NotifyProbe-IPA` を使います。Bundle ID は `dev.bandask.notifyprobe` です。
+
+1. 「通知を許可する」を押します。Mi Fitness の通知の設定で「回答」をバンドに出す対象に入れます。
+2. 見本（2択・3択・4択）を選ぶと、選択肢ごとの通知が D→…→A の順に出ます（バンドでは A が一番上）。件名は「A｜10時」、本文は「これを消すと A で回答：（質問の頭）」です。
+3. iPhone をロックするかアプリを閉じ、バンドで選びたい選択肢の通知を 1 件だけ消します。
+4. 消された知らせ（`customDismissAction`）が届くと、2 秒待ってから答えを決め、残りの選択肢の通知を消します。2 秒以内に 2 件以上消えたら「すべて消去」とみなし、答えにしません。
+5. 知らせが届かない場合に備え、アプリを開いたときと「表示中の通知と見比べる」で、消えた通知を探します。
+
+記録は「ファイル」→「回答」→ `notifyprobe.log` に残ります。アプリが裏で起こされたか、出してから何秒で知らせが来たかを確かめます。
 
 ## テスト
 

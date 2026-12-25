@@ -1,0 +1,40 @@
+name: NotifyProbe
+options:
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+packages:
+  BandAsk:
+    path: ..
+targets:
+  NotifyProbe:
+    type: application
+    platform: iOS
+    sources:
+      - NotifyProbe
+      - path: ../LICENSE
+        buildPhase: resources
+    dependencies:
+      - package: BandAsk
+        product: NotifyCore
+    settings:
+      base:
+        SWIFT_VERSION: "5.0"
+        PRODUCT_BUNDLE_IDENTIFIER: dev.bandask.notifyprobe
+        PRODUCT_NAME: NotifyProbe
+        INFOPLIST_FILE: Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        TARGETED_DEVICE_FAMILY: "1"
+        CODE_SIGN_STYLE: Automatic
+        DEVELOPMENT_TEAM: ""
+schemes:
+  NotifyProbe:
+    build:
+      targets:
+        NotifyProbe: all
+    run:
+      config: Debug
+    archive:
+      config: Release
