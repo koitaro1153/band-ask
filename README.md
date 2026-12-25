@@ -41,6 +41,16 @@ Mac で Xcode と XcodeGen を用意し、`(cd probe && xcodegen generate)` で 
 
 記録は「ファイル」→「回答」→ `notifyprobe.log` に残ります。アプリが裏で起こされたか、出してから何秒で知らせが来たかを確かめます。
 
+## 待ち受けモード（Gate とつなぐ）
+
+NotifyProbe の「待ち受け」をオンにすると、最大 8 時間、裏で動き続けます。5 秒ごとに Gate（ai-dev の approvals）の答えていないカードを確認します。
+
+- バンドに出すもの: 許可、完了報告、選択肢が 2〜4 個の論点。見た目のカードと選択肢が 5 個以上の論点は出さず、Gate の画面で答えます。
+- 答えは Gate の `POST /api/answers` に送ります。送れなければ保存して送り直します。Gate の画面で先に答えたカードは、バンドからも引っ込めます。
+- Gate の URL は iPhone の中だけに保存します。本人確認は Tailscale のログイン名で Gate が行うので、iPhone の Tailscale をオンにしておきます。
+
+Claude Code からの質問を Gate に置くフックは [hooks/](hooks/README.md) にあります。
+
 ## テスト
 
 `scripts/test.sh` で Swift のテスト（Linux・Mac）とバンドのアプリのテストを行います。Linux では Swift 6.4 と SQLite の開発用ファイルが要ります。

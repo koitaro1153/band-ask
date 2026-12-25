@@ -8,6 +8,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         MainActor.assumeIsolated {
             NotifyStore.shared.launched(application.applicationState == .background ? "裏で起こされた" : "前面")
+            // 答えが決まったら Gate に送れるよう、待ち受けの部品を先に用意する（送り損ねた答えも読み込む）
+            _ = GateStandby.shared
         }
         return true
     }
@@ -19,12 +21,13 @@ struct NotifyProbeApp: App {
     @Environment(\.scenePhase) private var phase
 
     var body: some Scene {
-        WindowGroup { NotifyView(store: NotifyStore.shared) }
+        WindowGroup { NotifyView(store: NotifyStore.shared, standby: GateStandby.shared) }
             .onChange(of: phase) { _, newPhase in
                 if newPhase == .active {
                     NotifyStore.shared.compareWithDelivered(reason: "アプリを開いた")
                     // 10 分の枠が残っていれば見張りを続ける
                     NotifyStore.shared.startWatching()
+                    Task { await GateStandby.shared.deliver() }
                 }
             }
     }
@@ -32,6 +35,7 @@ struct NotifyProbeApp: App {
 
 private struct NotifyView: View {
     @ObservedObject var store: NotifyStore
+    @ObservedObject var standby: GateStandby
 
     var body: some View {
         NavigationStack {
@@ -46,14 +50,41 @@ private struct NotifyView: View {
                     Text("Mi Fitness の通知の設定で、このアプリ（回答）をバンドに出す対象に入れてください。")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
-                Section("2. 選択肢の通知を出す") {
+                Section {
+                    TextField("https://（サーバー名）.ts.net:8445", text: $standby.urlText)
+                        .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+                        .disabled(standby.enabled)
+                    Toggle("待ち受け", isOn: Binding(get: { standby.enabled },
+                                                   set: { $0 ? standby.start() : standby.stop() }))
+                    if let started = standby.startedAt {
+                        Text("開始 \(started.formatted(date: .omitted, time: .shortened))、"
+                             + "\(started.addingTimeInterval(StandbyPlan.maxDuration).formatted(date: .omitted, time: .shortened)) に自動でオフ")
+                            .font(.footnote)
+                    }
+                    if let last = standby.lastPollAt {
+                        Text("最後に Gate を確認 \(last.formatted(date: .omitted, time: .standard))").font(.footnote)
+                    }
+                    if standby.pendingDeliveries > 0 {
+                        Text("送り直し待ちの答え \(standby.pendingDeliveries) 件").font(.footnote).foregroundStyle(.orange)
+                    }
+                    if let problem = standby.problem {
+                        Text(problem).font(.footnote).foregroundStyle(.red)
+                    }
+                } header: {
+                    Text("2. 待ち受け（Gate）")
+                } footer: {
+                    Text("オンの間（最大 8 時間）は裏で動き続け、5 秒ごとに Gate の答えていないカードを確認します。"
+                         + "許可・完了報告・選択肢 2〜4 個のカードをバンドに出します（見た目のカードと 5 個以上の選択肢は Gate の画面で）。"
+                         + "iPhone の Tailscale をオンにしてください。")
+                }
+                Section("3. 見本で試す") {
                     ForEach(NotifyStore.samples) { sample in
                         Button("\(sample.id)：\(sample.text)") { store.post(sample) }
                     }
                     Text("出したら iPhone をロックするかアプリを閉じ、バンドで選択肢の通知を 1 件だけ消してください。")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
-                Section("3. 結果") {
+                Section("4. 結果") {
                     HStack {
                         Text(store.watching ? "見張り中（3 秒ごと）" : "見張りなし")
                         Spacer()

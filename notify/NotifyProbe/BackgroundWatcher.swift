@@ -25,15 +25,22 @@ final class BackgroundWatcher: NSObject, CLLocationManagerDelegate {
         manager.requestWhenInUseAuthorization()
     }
 
-    /// 見張りを始める。アプリが前面にいるうちに呼ぶ（「使用中のみ許可」でも裏で続けられるように）。
+    /// 位置の更新を使っている理由（10 分の見張り、待ち受け）。全部がやめたら止める。
+    private var holders: Set<String> = []
+
+    /// 動かし続ける理由を足す。アプリが前面にいるうちに呼ぶ（「使用中のみ許可」でも裏で続けられるように）。
     /// - Returns: 始められたか（位置の許可がないと始められない）
     @discardableResult
-    func start() -> Bool {
-        guard !running else { return true }
+    func acquire(_ holder: String) -> Bool {
+        if running {
+            holders.insert(holder)
+            return true
+        }
         switch manager.authorizationStatus {
         case .authorizedWhenInUse, .authorizedAlways: break
         default: return false
         }
+        holders.insert(holder)
         running = true
         // iOS 17 以降: 使用中のみ許可でも、裏に回った後の更新を続けるための宣言
         session = CLBackgroundActivitySession()
@@ -43,8 +50,10 @@ final class BackgroundWatcher: NSObject, CLLocationManagerDelegate {
         return true
     }
 
-    func stop() {
-        guard running else { return }
+    /// 理由を外す。ほかに理由が残っていなければ止める。
+    func release(_ holder: String) {
+        holders.remove(holder)
+        guard running, holders.isEmpty else { return }
         running = false
         manager.stopUpdatingLocation()
         manager.allowsBackgroundLocationUpdates = false

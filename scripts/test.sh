@@ -12,3 +12,4 @@ if [[ "$(uname -s)" == Linux ]]; then
 fi
 swift test "${args[@]}"
 (cd band && node --test)
+(cd hooks && node --test)

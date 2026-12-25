@@ -32,7 +32,9 @@ final class NotifyStore: NSObject, ObservableObject, UNUserNotificationCenterDel
     private let questionsURL: URL
     private let logURL: URL
     private var sequence = 0
-    private let watcher = BackgroundWatcher()
+    let watcher = BackgroundWatcher()
+    /// 答えが決まったとき（待ち受けモードが Gate に送るのに使う）
+    var onAnswered: ((ChoiceQuestion, Int) -> Void)?
     private var watchTask: Task<Void, Never>?
     /// 通知を出している最中の質問（まだ届いていない選択肢を「消えた」と誤って判断しないため）
     private var postingIDs: Set<String> = []
@@ -87,14 +89,19 @@ final class NotifyStore: NSObject, ObservableObject, UNUserNotificationCenterDel
 
     func post(_ sample: Sample) {
         sequence += 1
-        let id = "q\(Int(Date().timeIntervalSince1970))-\(sequence % 100)"
-        let question = ChoiceQuestion(id: id, text: sample.text, choices: sample.choices, postedAt: Date())
+        post(id: "q\(Int(Date().timeIntervalSince1970))-\(sequence % 100)", text: sample.text, choices: sample.choices)
+    }
+
+    /// 選択肢の通知を出す（見本も Gate のカードもここを通る。Gate のカードは ID にカードの ID を使う）
+    func post(id: String, text: String, choices: [String]) {
+        guard !questions.contains(where: { $0.id == id }) else { return }
+        let question = ChoiceQuestion(id: id, text: text, choices: choices, postedAt: Date())
         questions.insert(question, at: 0)
         save()
         postingIDs.insert(id)
         startWatching()
         Task {
-            for request in ChoiceNotifications.requests(questionID: id, text: sample.text, choices: sample.choices) {
+            for request in ChoiceNotifications.requests(questionID: id, text: text, choices: choices) {
                 let content = UNMutableNotificationContent()
                 content.title = request.title
                 content.body = request.body
@@ -109,7 +116,7 @@ final class NotifyStore: NSObject, ObservableObject, UNUserNotificationCenterDel
                 // 並び順を保つため、少し間をあける
                 try? await Task.sleep(for: .milliseconds(400))
             }
-            record("出した \(id)（\(sample.choices.count)択）")
+            record("出した \(id)（\(choices.count)択）")
             // 出した通知が一覧に並ぶまで少し待ってから見比べの対象にする
             try? await Task.sleep(for: .seconds(1))
             postingIDs.remove(id)
@@ -121,7 +128,7 @@ final class NotifyStore: NSObject, ObservableObject, UNUserNotificationCenterDel
     /// 前面にいる間に呼ぶ（質問を出したとき、アプリを開いたとき）
     func startWatching() {
         guard watchTask == nil, WatchPlan.shouldWatch(questions, now: Date()) || !postingIDs.isEmpty else { return }
-        guard watcher.start() else {
+        guard watcher.acquire("watch") else {
             record("見張りを始められません（位置の許可がありません）。アプリを開いたときに見比べます")
             return
         }
@@ -139,7 +146,7 @@ final class NotifyStore: NSObject, ObservableObject, UNUserNotificationCenterDel
                     break
                 }
             }
-            watcher.stop()
+            watcher.release("watch")
             watching = false
             watchTask = nil
             record("見張り終了（\(reason)、\(Self.seconds(Date().timeIntervalSince(started)))）")
@@ -211,6 +218,7 @@ final class NotifyStore: NSObject, ObservableObject, UNUserNotificationCenterDel
             // 残りの選択肢を消す（バンドからも消えるかを見る）
             center.removeDeliveredNotifications(withIdentifiers: question.remainingIdentifiers)
             record("残りを消した \(question.remainingIdentifiers.count) 件")
+            onAnswered?(question, index)
         case .clearedAll:
             record("すべて消去とみなした \(questionID)（答えにしない）")
         case .ambiguous(let missing):
@@ -225,7 +233,7 @@ final class NotifyStore: NSObject, ObservableObject, UNUserNotificationCenterDel
     }
 
     /// 表示中の通知と見比べ、消えた選択肢を探す。`quiet` のときは変化がなければ記録しない（自動の見比べ用）。
-    private func compare(reason: String, quiet: Bool) async {
+    func compare(reason: String, quiet: Bool) async {
         let delivered = await center.deliveredNotifications()
         var shown: [String: Set<Int>] = [:]
         for notification in delivered {
@@ -247,6 +255,16 @@ final class NotifyStore: NSObject, ObservableObject, UNUserNotificationCenterDel
         }
         if !changed && !quiet { record("見比べ: 変化なし（\(reason)）") }
         save()
+    }
+
+    /// ほかで片付いた質問（Gate の画面で答えた・取り消した）の通知をバンドから消し、一覧から外す
+    func withdraw(_ questionID: String, reason: String) {
+        guard let position = questions.firstIndex(where: { $0.id == questionID }) else { return }
+        let identifiers = questions[position].choices.indices.map { ChoiceNotifications.identifier(questionID: questionID, index: $0) }
+        center.removeDeliveredNotifications(withIdentifiers: identifiers)
+        questions.remove(at: position)
+        save()
+        record("引っ込めた \(questionID)（\(reason)）")
     }
 
     func clearAll() {
